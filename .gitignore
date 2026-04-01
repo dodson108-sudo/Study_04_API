@@ -1,0 +1,10 @@
+.env
+__pycache__/
+*.pyc
+.DS_Store
+.claude/
+check_models.py
+*.jpg
+*.jpeg
+*.png
+*.webp

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>냉장고 재료 인식</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #f5f7fa; color: #333; min-height: 100vh; display: flex; justify-content: center; padding: 40px 16px; }
+    .container { width: 100%; max-width: 560px; }
+
+    h1 { font-size: 1.6rem; font-weight: 700; margin-bottom: 8px; }
+    p.sub { color: #666; margin-bottom: 28px; font-size: 0.95rem; }
+
+    /* 업로드 영역 */
+    #drop-zone {
+      border: 2px dashed #b0b8c9; border-radius: 16px; padding: 40px 20px;
+      text-align: center; background: #fff; cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    #drop-zone.dragover { border-color: #4f7ef7; background: #eef2ff; }
+    #drop-zone svg { margin-bottom: 12px; }
+    #drop-zone p { color: #888; font-size: 0.9rem; }
+    #drop-zone strong { color: #4f7ef7; }
+
+    #preview-wrap { margin-top: 20px; display: none; }
+    #preview-wrap img { width: 100%; border-radius: 12px; max-height: 320px; object-fit: cover; }
+
+    /* 버튼 */
+    .btn {
+      display: block; width: 100%; margin-top: 16px;
+      padding: 14px; border: none; border-radius: 12px;
+      font-size: 1rem; font-weight: 600; cursor: pointer; transition: opacity 0.2s;
+    }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: #4f7ef7; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #3b66d9; }
+    .btn-secondary { background: #e8ecf5; color: #333; }
+
+    /* 로딩 */
+    #loading { display: none; text-align: center; margin-top: 24px; color: #555; }
+    .spinner { width: 36px; height: 36px; border: 4px solid #dde3f0; border-top-color: #4f7ef7; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 10px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* 에러 */
+    #error-box {
+      display: none; margin-top: 20px; padding: 14px 16px;
+      background: #fff3f3; border: 1px solid #fbc4c4; border-radius: 10px;
+      color: #c0392b; font-size: 0.9rem;
+    }
+
+    /* mock 안내 배너 */
+    #mock-banner {
+      display: none; margin-bottom: 12px; padding: 10px 14px;
+      background: #fffbea; border: 1px solid #f6c94e; border-radius: 10px;
+      color: #7a6200; font-size: 0.85rem;
+    }
+
+    /* 결과 */
+    #result-section { display: none; margin-top: 28px; }
+
+    #tags { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .tag {
+      display: flex; align-items: center; gap: 6px;
+      background: #eef2ff; color: #4f7ef7; border-radius: 20px;
+      padding: 6px 14px; font-size: 0.9rem; font-weight: 500;
+    }
+    .tag button { background: none; border: none; cursor: pointer; color: #99a8d0; font-size: 1rem; line-height: 1; padding: 0; }
+    .tag button:hover { color: #c0392b; }
+
+    #add-wrap { display: flex; gap: 8px; margin-bottom: 6px; }
+    #add-input {
+      flex: 1; padding: 10px 14px; border: 1px solid #d0d8e8;
+      border-radius: 10px; font-size: 0.9rem; outline: none;
+    }
+    #add-input:focus { border-color: #4f7ef7; }
+    #add-btn {
+      padding: 10px 18px; background: #4f7ef7; color: #fff;
+      border: none; border-radius: 10px; cursor: pointer; font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>🧊 냉장고 재료 인식</h1>
+  <p class="sub">냉장고 사진을 올리면 AI가 재료를 자동으로 인식해요.</p>
+
+  <!-- 업로드 -->
+  <div id="drop-zone">
+    <svg width="48" height="48" fill="none" viewBox="0 0 24 24" stroke="#b0b8c9" stroke-width="1.5">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+    </svg>
+    <p><strong>클릭하거나 드래그</strong>해서 사진을 업로드하세요</p>
+    <p style="margin-top:6px">JPG · PNG · WEBP · 최대 10MB</p>
+    <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" hidden />
+  </div>
+
+  <!-- 미리보기 -->
+  <div id="preview-wrap">
+    <img id="preview" src="" alt="미리보기" />
+  </div>
+
+  <button class="btn btn-primary" id="analyze-btn" disabled>재료 분석하기</button>
+
+  <!-- 로딩 -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <p id="loading-msg">재료를 분석하고 있어요...</p>
+  </div>
+
+  <!-- 에러 -->
+  <div id="error-box">
+    <span id="error-msg"></span>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <button class="btn btn-secondary" id="retry-btn" style="width:auto;padding:8px 20px;font-size:0.85rem">다시 시도</button>
+    </div>
+  </div>
+
+  <!-- 결과 -->
+  <div id="result-section">
+    <div id="mock-banner">⚠️ AI 서버 사용량 초과로 샘플 재료가 표시됩니다. 직접 수정 후 사용하세요.</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <h2 style="margin:0;font-size:1.1rem">인식된 재료</h2>
+      <button class="btn btn-secondary" id="reupload-btn" style="width:auto;padding:7px 16px;font-size:0.85rem;margin:0">↩ 다시 업로드</button>
+    </div>
+    <div id="tags"></div>
+    <div id="add-wrap">
+      <input type="text" id="add-input" placeholder="재료 직접 추가..." />
+      <button id="add-btn">추가</button>
+    </div>
+    <button class="btn btn-primary" id="next-btn">레시피 추천받기 →</button>
+  </div>
+</div>
+
+<script>
+  let selectedFile = null;
+  let ingredients = [];
+
+  const dropZone = document.getElementById('drop-zone');
+  const fileInput = document.getElementById('file-input');
+  const previewWrap = document.getElementById('preview-wrap');
+  const preview = document.getElementById('preview');
+  const analyzeBtn = document.getElementById('analyze-btn');
+  const loading = document.getElementById('loading');
+  const loadingMsg = document.getElementById('loading-msg');
+  const errorBox = document.getElementById('error-box');
+  const errorMsg = document.getElementById('error-msg');
+  const retryBtn = document.getElementById('retry-btn');
+  const resultSection = document.getElementById('result-section');
+  const mockBanner = document.getElementById('mock-banner');
+  const tagsEl = document.getElementById('tags');
+  const addInput = document.getElementById('add-input');
+  const addBtn = document.getElementById('add-btn');
+
+  // 드래그앤드롭
+  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if (file) loadFile(file);
+  });
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) loadFile(fileInput.files[0]); });
+
+  function loadFile(file) {
+    if (file.size > 10 * 1024 * 1024) { showError('파일 크기는 10MB 이하여야 합니다.'); return; }
+    selectedFile = file;
+    preview.src = URL.createObjectURL(file);
+    previewWrap.style.display = 'block';
+    analyzeBtn.disabled = false;
+    hideError();
+    resultSection.style.display = 'none';
+  }
+
+  // 다시 업로드
+  document.getElementById('reupload-btn').addEventListener('click', () => {
+    resultSection.style.display = 'none';
+    dropZone.style.display = 'block';
+    analyzeBtn.style.display = 'block';
+    previewWrap.style.display = 'none';
+    analyzeBtn.disabled = true;
+    selectedFile = null;
+    fileInput.value = '';
+    hideError();
+  });
+
+  // 분석
+  analyzeBtn.addEventListener('click', analyze);
+  retryBtn.addEventListener('click', analyze);
+
+  async function analyze() {
+    if (!selectedFile) return;
+    setLoading(true, '재료를 분석하고 있어요...');
+    hideError();
+
+    const form = new FormData();
+    form.append('image', selectedFile);
+
+    try {
+      const res = await fetch('/api/analyze', { method: 'POST', body: form });
+      const data = await res.json();
+      if (!res.ok) { showError(data.detail || '오류가 발생했습니다.'); return; }
+      showResult(data.ingredients, data.source);
+    } catch {
+      showError('연결에 실패했습니다.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function showResult(data, source) {
+    ingredients = data;
+    renderTags();
+    mockBanner.style.display = source === 'mock' ? 'block' : 'none';
+    dropZone.style.display = 'none';
+    previewWrap.style.display = 'none';
+    analyzeBtn.style.display = 'none';
+    resultSection.style.display = 'block';
+  }
+
+  function renderTags() {
+    tagsEl.innerHTML = '';
+    ingredients.forEach(item => {
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.innerHTML = `${item}<button title="삭제">×</button>`;
+      tag.querySelector('button').addEventListener('click', () => {
+        ingredients = ingredients.filter(i => i !== item);
+        renderTags();
+      });
+      tagsEl.appendChild(tag);
+    });
+  }
+
+  // 재료 추가
+  addBtn.addEventListener('click', addIngredient);
+  addInput.addEventListener('keydown', e => { if (e.key === 'Enter') addIngredient(); });
+
+  function addIngredient() {
+    const val = addInput.value.trim();
+    if (!val) return;
+    if (!ingredients.includes(val)) { ingredients.push(val); renderTags(); }
+    addInput.value = '';
+  }
+
+  // Step 2 이동
+  document.getElementById('next-btn').addEventListener('click', () => {
+    if (ingredients.length === 0) { alert('재료가 없습니다. 재료를 추가해주세요.'); return; }
+    sessionStorage.setItem('ingredients', JSON.stringify(ingredients));
+    window.location.href = '/step2';
+  });
+
+  function setLoading(on, msg) {
+    loading.style.display = on ? 'block' : 'none';
+    if (msg) loadingMsg.textContent = msg;
+    analyzeBtn.disabled = on;
+  }
+  function showError(msg) { errorMsg.textContent = msg; errorBox.style.display = 'block'; }
+  function hideError() { errorBox.style.display = 'none'; }
+</script>
+</body>
+</html>

@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>레시피 추천</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #f5f7fa; color: #333; min-height: 100vh; display: flex; justify-content: center; padding: 40px 16px; }
+    .container { width: 100%; max-width: 680px; }
+
+    /* 헤더 */
+    .header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+    .back-btn { background: none; border: none; cursor: pointer; color: #4f7ef7; font-size: 1rem; font-weight: 600; padding: 6px 0; }
+    .back-btn:hover { text-decoration: underline; }
+    h1 { font-size: 1.6rem; font-weight: 700; }
+
+    /* 재료 요약 */
+    .ingredient-summary {
+      background: #fff; border-radius: 12px; padding: 16px 20px; margin-bottom: 24px;
+      border: 1px solid #e2e8f0;
+    }
+    .ingredient-summary h3 { font-size: 0.85rem; color: #888; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.05em; }
+    .ingredient-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ingredient-tag {
+      background: #eef2ff; color: #4f7ef7; border-radius: 20px;
+      padding: 4px 12px; font-size: 0.85rem; font-weight: 500;
+    }
+    .no-ingredient { color: #c0392b; font-size: 0.9rem; }
+
+    /* 옵션 */
+    .options-card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 20px; border: 1px solid #e2e8f0; }
+    .options-card h2 { font-size: 1rem; font-weight: 600; margin-bottom: 16px; }
+    .options-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    @media (max-width: 480px) { .options-grid { grid-template-columns: 1fr; } }
+    .option-group label { display: block; font-size: 0.8rem; color: #666; margin-bottom: 6px; font-weight: 500; }
+    .option-group select {
+      width: 100%; padding: 9px 12px; border: 1px solid #d0d8e8;
+      border-radius: 8px; font-size: 0.9rem; background: #f9fafc; cursor: pointer; outline: none;
+    }
+    .option-group select:focus { border-color: #4f7ef7; }
+
+    /* 버튼 */
+    .btn {
+      display: block; width: 100%; padding: 14px;
+      border: none; border-radius: 12px; font-size: 1rem; font-weight: 600;
+      cursor: pointer; transition: opacity 0.2s; margin-top: 0;
+    }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: #4f7ef7; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #3b66d9; }
+    .btn-secondary { background: #e8ecf5; color: #333; }
+    .btn-secondary:hover:not(:disabled) { background: #d5dbe8; }
+    .btn-outline { background: #fff; color: #4f7ef7; border: 2px solid #4f7ef7; }
+    .btn-outline:hover:not(:disabled) { background: #eef2ff; }
+
+    /* 로딩 */
+    #loading { display: none; text-align: center; margin: 32px 0; color: #555; }
+    .spinner { width: 40px; height: 40px; border: 4px solid #dde3f0; border-top-color: #4f7ef7; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 12px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* 에러 */
+    #error-box {
+      display: none; margin-top: 20px; padding: 14px 16px;
+      background: #fff3f3; border: 1px solid #fbc4c4; border-radius: 10px;
+      color: #c0392b; font-size: 0.9rem;
+    }
+    #error-box .btn { margin-top: 10px; width: auto; display: inline-block; padding: 8px 20px; font-size: 0.85rem; }
+
+    /* 레시피 결과 */
+    #result-section { display: none; margin-top: 8px; }
+    #result-section > h2 { font-size: 1.1rem; font-weight: 600; margin-bottom: 16px; }
+
+    .recipe-cards { display: flex; flex-direction: column; gap: 16px; }
+
+    .recipe-card {
+      background: #fff; border-radius: 14px; border: 2px solid #e2e8f0;
+      overflow: hidden; transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .recipe-card:hover { border-color: #4f7ef7; box-shadow: 0 4px 16px rgba(79,126,247,0.1); }
+
+    .card-header {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      padding: 18px 20px; cursor: pointer; user-select: none;
+    }
+    .card-header-left { flex: 1; }
+    .card-name { font-size: 1.1rem; font-weight: 700; margin-bottom: 4px; }
+    .card-desc { font-size: 0.88rem; color: #666; }
+    .card-meta { display: flex; gap: 12px; margin-top: 10px; }
+    .card-meta span { font-size: 0.8rem; color: #888; background: #f0f4ff; padding: 3px 10px; border-radius: 20px; }
+    .card-chevron { font-size: 1.2rem; color: #b0b8c9; transition: transform 0.2s; flex-shrink: 0; margin-left: 12px; margin-top: 2px; }
+    .recipe-card.open .card-chevron { transform: rotate(180deg); }
+
+    .card-detail { display: none; padding: 0 20px 20px; border-top: 1px solid #f0f4ff; }
+    .recipe-card.open .card-detail { display: block; }
+
+    .detail-section { margin-top: 16px; }
+    .detail-section h4 { font-size: 0.85rem; font-weight: 600; color: #888; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 10px; }
+    .detail-section ul { list-style: none; }
+    .detail-section ul li { font-size: 0.9rem; padding: 4px 0; color: #444; }
+    .detail-section ul li::before { content: "·"; margin-right: 8px; color: #4f7ef7; font-weight: 700; }
+    .steps-list { counter-reset: step; }
+    .steps-list li { counter-increment: step; padding: 6px 0; font-size: 0.9rem; color: #444; border-bottom: 1px solid #f5f7fa; }
+    .steps-list li:last-child { border-bottom: none; }
+    .steps-list li::before { content: none; }
+    .tips-box { background: #fffbea; border-left: 3px solid #f6c94e; padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 0.88rem; color: #7a6200; margin-top: 6px; }
+
+    .card-actions { display: flex; gap: 10px; margin-top: 16px; }
+    .save-btn {
+      flex: 1; padding: 10px; background: #4f7ef7; color: #fff;
+      border: none; border-radius: 10px; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+    }
+    .save-btn:hover { background: #3b66d9; }
+    .save-btn.saved { background: #27ae60; }
+
+    /* 하단 버튼들 */
+    .bottom-actions { display: flex; gap: 12px; margin-top: 24px; }
+    .bottom-actions .btn { margin-top: 0; }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <!-- 헤더 -->
+  <div class="header">
+    <button class="back-btn" onclick="history.back()">← 재료 수정</button>
+    <h1>🍳 레시피 추천</h1>
+  </div>
+
+  <!-- 재료 요약 -->
+  <div class="ingredient-summary">
+    <h3>인식된 재료</h3>
+    <div id="ingredient-tags"></div>
+  </div>
+
+  <!-- 옵션 선택 -->
+  <div class="options-card">
+    <h2>레시피 옵션</h2>
+    <div class="options-grid">
+      <div class="option-group">
+        <label>요리 유형</label>
+        <select id="sel-cuisine">
+          <option value="상관없음">상관없음</option>
+          <option value="한식">한식</option>
+          <option value="양식">양식</option>
+          <option value="일식">일식</option>
+          <option value="중식">중식</option>
+        </select>
+      </div>
+      <div class="option-group">
+        <label>조리 시간</label>
+        <select id="sel-time">
+          <option value="상관없음">상관없음</option>
+          <option value="15분 이내">15분 이내</option>
+          <option value="30분 이내">30분 이내</option>
+          <option value="1시간 이내">1시간 이내</option>
+        </select>
+      </div>
+      <div class="option-group">
+        <label>인원수</label>
+        <select id="sel-servings">
+          <option value="2인">2인</option>
+          <option value="1인">1인</option>
+          <option value="4인 이상">4인 이상</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <button class="btn btn-primary" id="recommend-btn">레시피 추천받기</button>
+
+  <!-- 로딩 -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <p>레시피를 만들고 있어요...</p>
+  </div>
+
+  <!-- 에러 -->
+  <div id="error-box">
+    <span id="error-msg"></span>
+    <button class="btn btn-secondary" id="retry-btn" style="margin-top:10px;width:auto;display:inline-block;padding:8px 20px;font-size:0.85rem">다시 시도</button>
+  </div>
+
+  <!-- 결과 -->
+  <div id="result-section">
+    <h2>추천 레시피</h2>
+    <div id="mock-banner" style="display:none;margin-bottom:12px;padding:10px 14px;background:#fffbea;border:1px solid #f6c94e;border-radius:10px;color:#7a6200;font-size:0.85rem">⚠️ AI 서버 사용량 초과로 샘플 레시피가 표시됩니다.</div>
+    <div class="recipe-cards" id="recipe-cards"></div>
+    <div class="bottom-actions">
+      <button class="btn btn-outline" id="regen-btn">↺ 다시 추천받기</button>
+      <button class="btn btn-secondary" onclick="history.back()">← 재료 수정</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  let ingredients = [];
+
+  // sessionStorage에서 재료 로드
+  try {
+    ingredients = JSON.parse(sessionStorage.getItem('ingredients') || '[]');
+  } catch { ingredients = []; }
+
+  // 재료 태그 렌더링
+  const tagsEl = document.getElementById('ingredient-tags');
+  if (ingredients.length === 0) {
+    tagsEl.innerHTML = '<span class="no-ingredient">재료가 없습니다. 이전 단계로 돌아가 재료를 추가해주세요.</span>';
+    document.getElementById('recommend-btn').disabled = true;
+  } else {
+    tagsEl.innerHTML = ingredients.map(i => `<span class="ingredient-tag">${i}</span>`).join('');
+  }
+
+  const recommendBtn = document.getElementById('recommend-btn');
+  const regenBtn = document.getElementById('regen-btn');
+  const loading = document.getElementById('loading');
+  const errorBox = document.getElementById('error-box');
+  const errorMsg = document.getElementById('error-msg');
+  const retryBtn = document.getElementById('retry-btn');
+  const resultSection = document.getElementById('result-section');
+  const cardsEl = document.getElementById('recipe-cards');
+
+  recommendBtn.addEventListener('click', fetchRecipes);
+  regenBtn.addEventListener('click', fetchRecipes);
+  retryBtn.addEventListener('click', fetchRecipes);
+
+  async function fetchRecipes() {
+    setLoading(true);
+    hideError();
+    resultSection.style.display = 'none';
+
+    const body = {
+      ingredients,
+      options: {
+        cuisine: document.getElementById('sel-cuisine').value,
+        cook_time: document.getElementById('sel-time').value,
+        servings: document.getElementById('sel-servings').value,
+      }
+    };
+
+    try {
+      const res = await fetch('/api/recipes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        showError(data.detail || '레시피 생성에 실패했습니다.');
+        return;
+      }
+
+      renderCards(data.recipes || []);
+      document.getElementById('mock-banner').style.display = data.source === 'mock' ? 'block' : 'none';
+      resultSection.style.display = 'block';
+    } catch {
+      showError('연결에 실패했습니다.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function renderCards(recipes) {
+    cardsEl.innerHTML = '';
+    recipes.forEach((r, idx) => {
+      const card = document.createElement('div');
+      card.className = 'recipe-card';
+      card.innerHTML = `
+        <div class="card-header" data-idx="${idx}">
+          <div class="card-header-left">
+            <div class="card-name">${r.name}</div>
+            <div class="card-desc">${r.description}</div>
+            <div class="card-meta">
+              <span>⏱ ${r.cook_time}</span>
+              <span>👤 ${r.servings}</span>
+            </div>
+          </div>
+          <span class="card-chevron">▾</span>
+        </div>
+        <div class="card-detail">
+          <div class="detail-section">
+            <h4>재료</h4>
+            <ul>${r.ingredients.map(i => `<li>${i}</li>`).join('')}</ul>
+          </div>
+          <div class="detail-section">
+            <h4>조리 순서</h4>
+            <ul class="steps-list">${r.steps.map(s => `<li>${s}</li>`).join('')}</ul>
+          </div>
+          ${r.tips ? `<div class="detail-section"><h4>팁</h4><div class="tips-box">${r.tips}</div></div>` : ''}
+          <div class="card-actions">
+            <button class="save-btn" data-idx="${idx}">저장하기 (Step 3)</button>
+          </div>
+        </div>
+      `;
+      cardsEl.appendChild(card);
+
+      // 카드 클릭 — 펼침 토글
+      card.querySelector('.card-header').addEventListener('click', () => {
+        card.classList.toggle('open');
+      });
+
+      // 저장 버튼
+      card.querySelector('.save-btn').addEventListener('click', e => {
+        e.stopPropagation();
+        saveRecipe(r, e.currentTarget);
+      });
+    });
+  }
+
+  function saveRecipe(recipe, btn) {
+    const saved = JSON.parse(sessionStorage.getItem('saved_recipes') || '[]');
+    const alreadySaved = saved.some(r => r.name === recipe.name);
+    if (!alreadySaved) {
+      saved.push(recipe);
+      sessionStorage.setItem('saved_recipes', JSON.stringify(saved));
+    }
+    btn.textContent = '저장됨 ✓';
+    btn.classList.add('saved');
+    btn.disabled = true;
+  }
+
+  function setLoading(on) {
+    loading.style.display = on ? 'block' : 'none';
+    recommendBtn.disabled = on || ingredients.length === 0;
+    regenBtn.disabled = on;
+  }
+
+  function showError(msg) {
+    errorMsg.textContent = msg;
+    errorBox.style.display = 'block';
+  }
+
+  function hideError() {
+    errorBox.style.display = 'none';
+  }
+</script>
+</body>
+</html>
