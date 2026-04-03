@@ -187,6 +187,40 @@ created_at          memo
 
 ---
 
+## 멀티에이전트 워크플로우 (2026-04-04)
+
+코드 품질·성능·UX를 세 개의 전문 에이전트가 순차적으로 개선하는 파이프라인을 적용했다.
+
+```
+code-quality-reviewer → performance-optimizer → ux-design-reviewer
+       (리뷰)                  (수정)                 (UX 개선)
+```
+
+### 생성된 커스텀 에이전트
+
+| 에이전트 | 역할 |
+|----------|------|
+| `code-quality-reviewer` | 버그·보안·코딩 표준 전반 리뷰 |
+| `performance-optimizer` | 성능 병목 진단 및 코드 수정 |
+| `ux-design-reviewer` | UI/UX 개선 및 반응형 디자인 |
+
+### 이날 개선 내용 요약
+
+| 영역 | 내용 |
+|------|------|
+| 보안 | `innerHTML` XSS 취약점 → DOM API로 전면 교체 |
+| 보안 | OAuth state CSRF 방어 파라미터 추가 |
+| 보안 | `JWT_SECRET` 미설정 시 서버 시작 거부 |
+| 보안 | Google `access_token` null 체크 추가 |
+| 성능 | `requests`(동기) → `httpx`(async)로 교체, 이벤트 루프 블로킹 해소 |
+| 안정성 | DB 세션 예외 시 명시적 rollback 추가 |
+| 안정성 | AI 응답 `choices` 인덱스 에러 방어 코드 추가 |
+| UX | 버튼 로딩 상태 표시 ("분석 중...", "레시피를 만들고 있어요...") |
+| UX | 사용자 친화적 한국어 에러 메시지 |
+| UX | 모바일 반응형 개선 (`@media max-width: 400px`) |
+
+---
+
 ## 알려진 이슈
 
 - 무료 비전 모델은 rate limit이 발생할 수 있다. 모든 모델 실패 시 mock 재료로 자동 fallback.
