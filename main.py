@@ -1,22 +1,35 @@
 import os
-import base64
 import json
-import requests
-from fastapi import FastAPI, File, UploadFile, HTTPException
+import uuid
+import base64
+from datetime import datetime
+from typing import List, Optional
+
+import httpx
+from fastapi import FastAPI, File, UploadFile, HTTPException, Request, Depends
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from typing import List
 from dotenv import load_dotenv
+from sqlalchemy.orm import Session
 
 load_dotenv()
 
+from database import engine, get_db
+from models import Base, User, SavedRecipe, IngredientHistory
+from auth import router as auth_router, require_auth
+
+Base.metadata.create_all(bind=engine)
+
 app = FastAPI()
+app.include_router(auth_router)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
+
+# ── Pydantic 모델 ─────────────────────────────────────────
 
 class RecipeOptions(BaseModel):
     cuisine: str = "상관없음"
@@ -27,18 +40,71 @@ class RecipeRequest(BaseModel):
     ingredients: List[str]
     options: RecipeOptions = RecipeOptions()
 
+class ProfileUpdateRequest(BaseModel):
+    nickname: Optional[str] = None
+    avatar: Optional[str] = None
+    preferences: Optional[dict] = None
 
-def call_openrouter(payload: dict) -> requests.Response | None:
-    """단일 OpenRouter 호출. 연결 오류면 None 반환."""
+class SaveRecipeEntry(BaseModel):
+    id: Optional[str] = None
+    saved_at: Optional[str] = None
+    source_ingredients: List[str] = []
+    options: dict = {}
+    recipe: dict
+    memo: str = ''
+    is_favorite: bool = False
+
+class RecipeUpdateRequest(BaseModel):
+    memo: Optional[str] = None
+    is_favorite: Optional[bool] = None
+
+class HistoryAddRequest(BaseModel):
+    ingredients: List[str]
+    analyzed_at: Optional[str] = None
+
+class MigrateRequest(BaseModel):
+    profile: Optional[dict] = None
+    saved_recipes: Optional[List[dict]] = None
+    ingredient_history: Optional[List[dict]] = None
+
+
+# ── 헬퍼 ─────────────────────────────────────────────────
+
+async def call_openrouter(payload: dict) -> httpx.Response | None:
+    """OpenRouter API를 비동기로 호출한다. 네트워크 오류 시 None 반환."""
     headers = {
         "Authorization": f"Bearer {OPENROUTER_API_KEY}",
         "Content-Type": "application/json",
     }
     try:
-        return requests.post(OPENROUTER_URL, headers=headers, json=payload, timeout=30)
-    except requests.exceptions.RequestException:
+        async with httpx.AsyncClient(timeout=30) as client:
+            return await client.post(OPENROUTER_URL, headers=headers, json=payload)
+    except httpx.RequestError:
         return None
 
+
+def recipe_to_dict(r: SavedRecipe) -> dict:
+    return {
+        "id": r.id,
+        "saved_at": r.saved_at.isoformat() + "Z",
+        "source_ingredients": json.loads(r.source_ingredients or '[]'),
+        "options": json.loads(r.options or '{}'),
+        "recipe": json.loads(r.recipe or '{}'),
+        "memo": r.memo or '',
+        "is_favorite": r.is_favorite,
+    }
+
+
+def parse_dt(s: Optional[str]) -> datetime:
+    if not s:
+        return datetime.utcnow()
+    try:
+        return datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except Exception:
+        return datetime.utcnow()
+
+
+# ── 페이지 라우트 ─────────────────────────────────────────
 
 @app.get("/")
 def index():
@@ -50,12 +116,17 @@ def step2():
     return FileResponse("static/step2.html")
 
 
+@app.get("/step3")
+def step3():
+    return FileResponse("static/step3.html")
+
+
 # ── 이미지 재료 인식 ──────────────────────────────────────
-# 웹 검색으로 확인된 무료 비전 모델 목록 (앞에서부터 순서대로 시도)
+
 VISION_MODELS = [
     "qwen/qwen2.5-vl-72b-instruct:free",
     "qwen/qwen2.5-vl-32b-instruct:free",
-    "qwen/qwen-2.5-vl-7b-instruct:free",       # 7B는 하이픈 주의
+    "qwen/qwen-2.5-vl-7b-instruct:free",
     "meta-llama/llama-3.2-11b-vision-instruct:free",
     "moonshotai/kimi-vl-a3b-thinking:free",
     "mistralai/mistral-small-3.1-24b-instruct:free",
@@ -102,22 +173,24 @@ async def analyze(image: UploadFile = File(...)):
                 ],
             }],
         }
-        res = call_openrouter(payload)
+        res = await call_openrouter(payload)
         if res is None:
             print(f"[analyze] {model} 연결 오류")
             continue
-        if res.status_code == 200:
+        if res.is_success:
             succeeded_model = model
             print(f"[analyze] 성공: {model}")
             break
         print(f"[analyze] {model} 실패 ({res.status_code}): {res.text[:150]}")
 
-    # 모든 모델 실패 → mock 반환
     if succeeded_model is None:
-        print("[analyze] 모든 모델 실패 → mock 반환")
         return {"ingredients": MOCK_INGREDIENTS, "source": "mock"}
 
-    raw = res.json()["choices"][0]["message"]["content"].strip()
+    body = res.json()
+    choices = body.get("choices") or []
+    if not choices:
+        return {"ingredients": MOCK_INGREDIENTS, "source": "mock"}
+    raw = choices[0]["message"]["content"].strip()
     try:
         if "```" in raw:
             raw = raw.split("```")[1].replace("json", "").strip()
@@ -131,6 +204,7 @@ async def analyze(image: UploadFile = File(...)):
 
 
 # ── 레시피 생성 ───────────────────────────────────────────
+
 RECIPE_MODELS = [
     "deepseek/deepseek-v3.2",
     "qwen/qwen2.5-72b-instruct:free",
@@ -194,20 +268,23 @@ async def create_recipes(req: RecipeRequest):
             "messages": [{"role": "user", "content": prompt}],
             "response_format": {"type": "json_object"},
         }
-        res = call_openrouter(payload)
+        res = await call_openrouter(payload)
         if res is None:
             continue
-        if res.status_code == 200:
+        if res.is_success:
             succeeded_model = model
             print(f"[recipes] 성공: {model}")
             break
         print(f"[recipes] {model} 실패 ({res.status_code}): {res.text[:150]}")
 
     if succeeded_model is None:
-        print("[recipes] 모든 모델 실패 → mock 반환")
         return {"recipes": MOCK_RECIPES, "source": "mock"}
 
-    raw = res.json()["choices"][0]["message"]["content"].strip()
+    body = res.json()
+    choices = body.get("choices") or []
+    if not choices:
+        return {"recipes": MOCK_RECIPES, "source": "mock"}
+    raw = choices[0]["message"]["content"].strip()
     try:
         if "```" in raw:
             raw = raw.split("```")[1].replace("json", "").strip()
@@ -219,3 +296,168 @@ async def create_recipes(req: RecipeRequest):
 
     data["source"] = "ai"
     return data
+
+
+# ── 사용자: 프로필 ────────────────────────────────────────
+
+@app.get("/api/user/profile")
+def get_profile(user: User = Depends(require_auth), db: Session = Depends(get_db)):
+    return {
+        "nickname": user.nickname,
+        "avatar_url": user.avatar_url,
+        "preferences": json.loads(user.preferences or '{}'),
+    }
+
+
+@app.put("/api/user/profile")
+def update_profile(req: ProfileUpdateRequest, user: User = Depends(require_auth), db: Session = Depends(get_db)):
+    if req.nickname is not None:
+        user.nickname = req.nickname
+    if req.avatar is not None:
+        user.avatar_url = req.avatar
+    if req.preferences is not None:
+        user.preferences = json.dumps(req.preferences)
+    db.commit()
+    return {"ok": True}
+
+
+# ── 사용자: 저장된 레시피 ─────────────────────────────────
+
+@app.get("/api/user/recipes")
+def get_user_recipes(user: User = Depends(require_auth), db: Session = Depends(get_db)):
+    recipes = (db.query(SavedRecipe)
+               .filter(SavedRecipe.user_id == user.id)
+               .order_by(SavedRecipe.saved_at.desc())
+               .all())
+    return {"recipes": [recipe_to_dict(r) for r in recipes]}
+
+
+@app.post("/api/user/recipes")
+def save_user_recipe(req: SaveRecipeEntry, user: User = Depends(require_auth), db: Session = Depends(get_db)):
+    recipe_id = req.id or str(uuid.uuid4())
+    if db.query(SavedRecipe).filter(SavedRecipe.id == recipe_id).first():
+        return {"ok": True, "id": recipe_id}
+    db.add(SavedRecipe(
+        id=recipe_id,
+        user_id=user.id,
+        saved_at=parse_dt(req.saved_at),
+        source_ingredients=json.dumps(req.source_ingredients),
+        options=json.dumps(req.options),
+        recipe=json.dumps(req.recipe),
+        memo=req.memo,
+        is_favorite=req.is_favorite,
+    ))
+    db.commit()
+    return {"ok": True, "id": recipe_id}
+
+
+@app.patch("/api/user/recipes/{recipe_id}")
+def update_user_recipe(recipe_id: str, req: RecipeUpdateRequest, user: User = Depends(require_auth), db: Session = Depends(get_db)):
+    r = db.query(SavedRecipe).filter(SavedRecipe.id == recipe_id, SavedRecipe.user_id == user.id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="레시피를 찾을 수 없습니다.")
+    if req.memo is not None:
+        r.memo = req.memo
+    if req.is_favorite is not None:
+        r.is_favorite = req.is_favorite
+    db.commit()
+    return {"ok": True}
+
+
+@app.delete("/api/user/recipes/{recipe_id}")
+def delete_user_recipe(recipe_id: str, user: User = Depends(require_auth), db: Session = Depends(get_db)):
+    r = db.query(SavedRecipe).filter(SavedRecipe.id == recipe_id, SavedRecipe.user_id == user.id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="레시피를 찾을 수 없습니다.")
+    db.delete(r)
+    db.commit()
+    return {"ok": True}
+
+
+# ── 사용자: 재료 히스토리 ─────────────────────────────────
+
+@app.get("/api/user/history")
+def get_user_history(user: User = Depends(require_auth), db: Session = Depends(get_db)):
+    history = (db.query(IngredientHistory)
+               .filter(IngredientHistory.user_id == user.id)
+               .order_by(IngredientHistory.analyzed_at.desc())
+               .limit(10).all())
+    return {"history": [
+        {"id": h.id, "analyzed_at": h.analyzed_at.isoformat() + "Z", "ingredients": json.loads(h.ingredients or '[]')}
+        for h in history
+    ]}
+
+
+@app.post("/api/user/history")
+def add_user_history(req: HistoryAddRequest, user: User = Depends(require_auth), db: Session = Depends(get_db)):
+    db.add(IngredientHistory(
+        user_id=user.id,
+        analyzed_at=parse_dt(req.analyzed_at),
+        ingredients=json.dumps(req.ingredients),
+    ))
+    db.commit()
+    all_h = (db.query(IngredientHistory)
+             .filter(IngredientHistory.user_id == user.id)
+             .order_by(IngredientHistory.analyzed_at.desc()).all())
+    for old in all_h[10:]:
+        db.delete(old)
+    db.commit()
+    return {"ok": True}
+
+
+@app.delete("/api/user/history")
+def clear_user_history(user: User = Depends(require_auth), db: Session = Depends(get_db)):
+    db.query(IngredientHistory).filter(IngredientHistory.user_id == user.id).delete()
+    db.commit()
+    return {"ok": True}
+
+
+# ── 사용자: localStorage 데이터 이전 ──────────────────────
+
+@app.post("/api/user/migrate")
+def migrate_user_data(req: MigrateRequest, user: User = Depends(require_auth), db: Session = Depends(get_db)):
+    if req.profile:
+        p = req.profile
+        if p.get("nickname") and not user.nickname:
+            user.nickname = p["nickname"]
+        if p.get("avatar"):
+            user.avatar_url = p["avatar"]
+        if p.get("preferences"):
+            user.preferences = json.dumps(p["preferences"])
+
+    for r in (req.saved_recipes or []):
+        if not r.get("id"):
+            continue
+        if db.query(SavedRecipe).filter(SavedRecipe.id == r["id"]).first():
+            continue
+        db.add(SavedRecipe(
+            id=r["id"],
+            user_id=user.id,
+            saved_at=parse_dt(r.get("saved_at")),
+            source_ingredients=json.dumps(r.get("source_ingredients", [])),
+            options=json.dumps(r.get("options", {})),
+            recipe=json.dumps(r.get("recipe", {})),
+            memo=r.get("memo", ""),
+            is_favorite=r.get("is_favorite", False),
+        ))
+
+    for h in (req.ingredient_history or []):
+        db.add(IngredientHistory(
+            user_id=user.id,
+            analyzed_at=parse_dt(h.get("analyzed_at")),
+            ingredients=json.dumps(h.get("ingredients", [])),
+        ))
+
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+
+    all_h = (db.query(IngredientHistory)
+             .filter(IngredientHistory.user_id == user.id)
+             .order_by(IngredientHistory.analyzed_at.desc()).all())
+    for old in all_h[10:]:
+        db.delete(old)
+    db.commit()
+
+    return {"ok": True}

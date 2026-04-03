@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>내 프로필</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #f5f7fa; color: #333; min-height: 100vh; display: flex; justify-content: center; padding: 40px 16px 80px; }
+    .container { width: 100%; max-width: 680px; }
+
+    /* 헤더 */
+    .header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+    .back-btn { background: none; border: none; cursor: pointer; color: #4f7ef7; font-size: 1rem; font-weight: 600; padding: 6px 0; }
+    .back-btn:hover { text-decoration: underline; }
+    h1 { font-size: 1.5rem; font-weight: 700; }
+
+    /* 공통 카드 */
+    .card { background: #fff; border-radius: 14px; border: 1px solid #e2e8f0; padding: 20px; margin-bottom: 20px; }
+    .card-title { font-size: 1rem; font-weight: 700; margin-bottom: 16px; color: #222; }
+
+    /* 로그인 페이지 */
+    #login-page { display: none; }
+    .login-box {
+      background: #fff; border-radius: 18px; border: 1px solid #e2e8f0;
+      padding: 48px 32px; text-align: center; margin-top: 20px;
+    }
+    .login-box .icon { font-size: 3rem; margin-bottom: 16px; }
+    .login-box h2 { font-size: 1.3rem; font-weight: 700; margin-bottom: 10px; }
+    .login-box p { color: #666; font-size: 0.9rem; margin-bottom: 28px; line-height: 1.6; }
+    .google-btn {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: #fff; border: 2px solid #dadce0; border-radius: 12px;
+      padding: 12px 24px; font-size: 1rem; font-weight: 600; cursor: pointer;
+      color: #3c4043; transition: box-shadow 0.2s; text-decoration: none;
+    }
+    .google-btn:hover { box-shadow: 0 2px 12px rgba(0,0,0,0.12); border-color: #aaa; }
+    .google-btn svg { flex-shrink: 0; }
+    .login-note { font-size: 0.8rem; color: #aaa; margin-top: 14px; }
+
+    /* 프로필 페이지 */
+    #profile-page { display: none; }
+
+    /* 유저 헤더 */
+    .user-header-card { background: linear-gradient(135deg, #eef2ff, #f0f7ff); }
+    .user-row { display: flex; align-items: center; gap: 16px; }
+    .user-avatar { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+    .user-avatar-placeholder { width: 64px; height: 64px; border-radius: 50%; background: #4f7ef7; display: flex; align-items: center; justify-content: center; font-size: 1.6rem; color: #fff; }
+    .user-info { flex: 1; }
+    .user-name { font-size: 1.2rem; font-weight: 700; }
+    .user-email { font-size: 0.82rem; color: #888; margin-top: 3px; }
+    .logout-btn {
+      padding: 7px 14px; background: none; border: 1px solid #d0d8e8;
+      border-radius: 8px; cursor: pointer; font-size: 0.82rem; color: #888;
+    }
+    .logout-btn:hover { border-color: #fbc4c4; color: #c0392b; background: #fff3f3; }
+
+    /* 프로필 편집 */
+    .edit-row { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+    #nickname-input {
+      flex: 1; padding: 9px 13px; border: 1px solid #d0d8e8;
+      border-radius: 10px; font-size: 0.95rem; outline: none;
+    }
+    #nickname-input:focus { border-color: #4f7ef7; }
+    .save-btn-sm {
+      padding: 9px 16px; background: #4f7ef7; color: #fff;
+      border: none; border-radius: 10px; cursor: pointer; font-size: 0.85rem; font-weight: 600; white-space: nowrap;
+    }
+    .save-btn-sm:hover { background: #3b66d9; }
+    .saved-msg { font-size: 0.8rem; color: #27ae60; margin-top: 6px; display: none; }
+
+    /* 선호도 */
+    .pref-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 480px) { .pref-grid { grid-template-columns: 1fr; } }
+    .pref-group label { display: block; font-size: 0.8rem; color: #666; margin-bottom: 6px; font-weight: 500; }
+    .pref-group select {
+      width: 100%; padding: 9px 12px; border: 1px solid #d0d8e8;
+      border-radius: 8px; font-size: 0.9rem; background: #f9fafc; cursor: pointer; outline: none;
+    }
+    .pref-group select:focus { border-color: #4f7ef7; }
+
+    /* 탭 */
+    .tabs { display: flex; border-bottom: 2px solid #e2e8f0; margin-bottom: 16px; }
+    .tab-btn {
+      padding: 9px 20px; background: none; border: none; cursor: pointer;
+      font-size: 0.9rem; font-weight: 600; color: #888; border-bottom: 2px solid transparent; margin-bottom: -2px;
+    }
+    .tab-btn.active { color: #4f7ef7; border-bottom-color: #4f7ef7; }
+
+    /* 레시피 카드 */
+    .recipe-list { display: flex; flex-direction: column; gap: 12px; }
+    .empty-msg { text-align: center; color: #aaa; font-size: 0.9rem; padding: 32px 0; }
+
+    .saved-card { border: 1.5px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #fff; }
+    .saved-card-header { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px; cursor: pointer; }
+    .saved-card-header:hover { background: #f9fafc; }
+    .saved-card-info { flex: 1; min-width: 0; }
+    .saved-card-name { font-size: 1rem; font-weight: 700; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .saved-card-meta { font-size: 0.8rem; color: #888; }
+    .saved-card-badges { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+    .badge { font-size: 0.75rem; padding: 2px 9px; border-radius: 20px; background: #eef2ff; color: #4f7ef7; }
+    .saved-card-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .icon-btn {
+      width: 32px; height: 32px; border-radius: 8px; border: 1px solid #e2e8f0;
+      background: #fff; cursor: pointer; font-size: 1rem; display: flex; align-items: center; justify-content: center;
+    }
+    .icon-btn:hover { background: #f0f4ff; }
+    .icon-btn.fav-active { background: #fff8e1; border-color: #f6c94e; }
+    .icon-btn.del-btn:hover { background: #fff3f3; border-color: #fbc4c4; }
+
+    .saved-card-detail { display: none; border-top: 1px solid #f0f4ff; padding: 16px; }
+    .saved-card.open .saved-card-detail { display: block; }
+    .detail-section { margin-bottom: 14px; }
+    .detail-section h4 { font-size: 0.82rem; font-weight: 600; color: #888; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+    .detail-section ul { list-style: none; }
+    .detail-section ul li { font-size: 0.88rem; padding: 3px 0; color: #444; }
+    .detail-section ul li::before { content: "·"; margin-right: 7px; color: #4f7ef7; font-weight: 700; }
+    .steps-list li::before { content: none; }
+    .steps-list { counter-reset: step; }
+    .steps-list li { counter-increment: step; padding: 5px 0; font-size: 0.88rem; color: #444; border-bottom: 1px solid #f5f7fa; }
+    .steps-list li:last-child { border-bottom: none; }
+    .tips-box { background: #fffbea; border-left: 3px solid #f6c94e; padding: 9px 13px; border-radius: 0 8px 8px 0; font-size: 0.85rem; color: #7a6200; }
+    .source-tag { display: inline-block; background: #f0f4ff; color: #4f7ef7; border-radius: 12px; padding: 2px 8px; margin: 2px; font-size: 0.8rem; }
+
+    .memo-area { margin-top: 14px; }
+    .memo-area label { font-size: 0.82rem; color: #666; font-weight: 600; display: block; margin-bottom: 6px; }
+    .memo-textarea {
+      width: 100%; min-height: 68px; padding: 9px 12px; border: 1px solid #d0d8e8;
+      border-radius: 8px; font-size: 0.88rem; font-family: inherit; resize: vertical; outline: none;
+    }
+    .memo-textarea:focus { border-color: #4f7ef7; }
+    .save-memo-btn {
+      margin-top: 7px; padding: 7px 16px; background: #4f7ef7; color: #fff;
+      border: none; border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 600;
+    }
+    .save-memo-btn:hover { background: #3b66d9; }
+    .memo-saved-msg { font-size: 0.8rem; color: #27ae60; margin-left: 8px; display: none; }
+
+    /* 재료 히스토리 */
+    .history-list { display: flex; flex-direction: column; gap: 10px; }
+    .history-item { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
+    .history-item-info { flex: 1; min-width: 0; }
+    .history-date { font-size: 0.78rem; color: #aaa; margin-bottom: 5px; }
+    .history-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+    .history-tag { font-size: 0.78rem; background: #f0f4ff; color: #4f7ef7; border-radius: 12px; padding: 2px 8px; }
+    .use-history-btn {
+      flex-shrink: 0; padding: 7px 13px; background: #4f7ef7; color: #fff;
+      border: none; border-radius: 8px; cursor: pointer; font-size: 0.82rem; font-weight: 600; white-space: nowrap;
+    }
+    .use-history-btn:hover { background: #3b66d9; }
+    .clear-history-btn {
+      margin-top: 12px; padding: 7px 14px; background: none; border: 1px solid #e2e8f0;
+      border-radius: 8px; cursor: pointer; font-size: 0.82rem; color: #888;
+    }
+    .clear-history-btn:hover { background: #fff3f3; border-color: #fbc4c4; color: #c0392b; }
+
+    .loading-center { text-align: center; padding: 48px 0; color: #aaa; font-size: 0.9rem; }
+    .spinner-sm { width: 28px; height: 28px; border: 3px solid #dde3f0; border-top-color: #4f7ef7; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 10px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (max-width: 400px) {
+      .user-row { flex-wrap: wrap; gap: 10px; }
+      .logout-btn { margin-left: auto; }
+      .edit-row { flex-direction: column; }
+      #nickname-input { width: 100%; }
+      h1 { font-size: 1.3rem; }
+      .login-box { padding: 32px 20px; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <button class="back-btn" onclick="history.back()">← 돌아가기</button>
+    <h1>👤 내 프로필</h1>
+  </div>
+
+  <!-- 로그인 전 -->
+  <div id="login-page">
+    <div class="login-box">
+      <div class="icon">🧊</div>
+      <h2>로그인이 필요합니다</h2>
+      <p>로그인하면 레시피를 저장하고<br>언제든지 다시 꺼내볼 수 있어요.</p>
+      <a href="/auth/google" class="google-btn">
+        <svg viewBox="0 0 24 24" width="20" height="20">
+          <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+          <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+          <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+          <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+        </svg>
+        Google로 로그인
+      </a>
+      <p class="login-note">처음 방문이라면 로그인 시 자동으로 계정이 생성됩니다.</p>
+    </div>
+  </div>
+
+  <!-- 로그인 후 -->
+  <div id="profile-page">
+
+    <!-- 유저 헤더 -->
+    <div class="card user-header-card">
+      <div class="user-row">
+        <div id="user-avatar-wrap"></div>
+        <div class="user-info">
+          <div class="user-name" id="user-name"></div>
+          <div class="user-email" id="user-email"></div>
+        </div>
+        <button class="logout-btn" onclick="logout()">로그아웃</button>
+      </div>
+      <div class="edit-row">
+        <input type="text" id="nickname-input" placeholder="닉네임 변경..." maxlength="20" />
+        <button class="save-btn-sm" onclick="saveNickname()">변경</button>
+      </div>
+      <div class="saved-msg" id="nickname-saved-msg">저장되었습니다.</div>
+    </div>
+
+    <!-- 선호도 -->
+    <div class="card">
+      <div class="card-title">선호도 설정 <span style="font-size:0.8rem;color:#888;font-weight:400">(Step 2 진입 시 자동 적용)</span></div>
+      <div class="pref-grid">
+        <div class="pref-group">
+          <label>기본 요리 유형</label>
+          <select id="pref-cuisine">
+            <option value="상관없음">상관없음</option>
+            <option value="한식">한식</option>
+            <option value="양식">양식</option>
+            <option value="일식">일식</option>
+            <option value="중식">중식</option>
+          </select>
+        </div>
+        <div class="pref-group">
+          <label>기본 인원수</label>
+          <select id="pref-servings">
+            <option value="2인">2인</option>
+            <option value="1인">1인</option>
+            <option value="4인 이상">4인 이상</option>
+          </select>
+        </div>
+      </div>
+      <button class="save-btn-sm" style="margin-top:14px" onclick="savePreferences()">선호도 저장</button>
+      <div class="saved-msg" id="pref-saved-msg">저장되었습니다.</div>
+    </div>
+
+    <!-- 저장된 레시피 -->
+    <div class="card">
+      <div class="card-title">저장된 레시피</div>
+      <div class="tabs">
+        <button class="tab-btn active" id="tab-all" onclick="switchTab('all')">전체 <span id="count-all"></span></button>
+        <button class="tab-btn" id="tab-fav" onclick="switchTab('fav')">즐겨찾기 ⭐ <span id="count-fav"></span></button>
+      </div>
+      <div id="recipe-list" class="recipe-list">
+        <div class="loading-center"><div class="spinner-sm"></div>불러오는 중...</div>
+      </div>
+    </div>
+
+    <!-- 재료 히스토리 -->
+    <div class="card">
+      <div class="card-title">재료 히스토리 <span style="font-size:0.8rem;color:#888;font-weight:400">(최근 10건)</span></div>
+      <div id="history-list" class="history-list">
+        <div class="loading-center"><div class="spinner-sm"></div>불러오는 중...</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="/static/auth.js"></script>
+<script>
+  let _recipes = [];
+  let _currentTab = 'all';
+
+  // ── 초기화 ─────────────────────────────────────────────
+  (async () => {
+    const user = await getMe();
+    if (!user) {
+      document.getElementById('login-page').style.display = 'block';
+      return;
+    }
+    document.getElementById('profile-page').style.display = 'block';
+    renderUserHeader(user);
+
+    // 프로필/선호도/레시피/히스토리 병렬 로드
+    const [profileRes, recipesRes, historyRes] = await Promise.all([
+      authFetch('/api/user/profile'),
+      authFetch('/api/user/recipes'),
+      authFetch('/api/user/history'),
+    ]);
+
+    if (profileRes.ok) {
+      const p = await profileRes.json();
+      if (p.preferences) {
+        if (p.preferences.cuisine) document.getElementById('pref-cuisine').value = p.preferences.cuisine;
+        if (p.preferences.servings) document.getElementById('pref-servings').value = p.preferences.servings;
+      }
+    }
+
+    if (recipesRes.ok) {
+      const d = await recipesRes.json();
+      _recipes = d.recipes || [];
+      renderRecipes();
+    }
+
+    if (historyRes.ok) {
+      const d = await historyRes.json();
+      renderHistory(d.history || []);
+    }
+  })();
+
+  // ── 유저 헤더 ─────────────────────────────────────────
+  function renderUserHeader(user) {
+    document.getElementById('user-name').textContent = user.nickname || '이름 없음';
+    document.getElementById('user-email').textContent = user.email || '';
+    document.getElementById('nickname-input').value = user.nickname || '';
+
+    const wrap = document.getElementById('user-avatar-wrap');
+    wrap.innerHTML = '';
+    if (user.avatar_url) {
+      const img = document.createElement('img');
+      img.className = 'user-avatar';
+      img.src = user.avatar_url;
+      img.alt = '프로필 사진';
+      img.onerror = function() {
+        const ph = document.createElement('div');
+        ph.className = 'user-avatar-placeholder';
+        ph.textContent = '🧑';
+        this.parentElement.replaceChild(ph, this);
+      };
+      wrap.appendChild(img);
+    } else {
+      const ph = document.createElement('div');
+      ph.className = 'user-avatar-placeholder';
+      ph.textContent = '🧑';
+      wrap.appendChild(ph);
+    }
+  }
+
+  // ── 닉네임 저장 ────────────────────────────────────────
+  async function saveNickname() {
+    const nickname = document.getElementById('nickname-input').value.trim();
+    if (!nickname) {
+      const input = document.getElementById('nickname-input');
+      input.placeholder = '닉네임을 입력해주세요';
+      input.focus();
+      return;
+    }
+    const res = await authFetch('/api/user/profile', { method: 'PUT', body: JSON.stringify({ nickname }) });
+    if (res && res.ok) {
+      document.getElementById('user-name').textContent = nickname;
+      showMsg('nickname-saved-msg');
+    } else {
+      const msgEl = document.getElementById('nickname-saved-msg');
+      msgEl.textContent = '저장에 실패했어요. 다시 시도해주세요.';
+      msgEl.style.color = '#c0392b';
+      msgEl.style.display = 'block';
+      setTimeout(() => {
+        msgEl.style.display = 'none';
+        msgEl.textContent = '저장됐어요.';
+        msgEl.style.color = '';
+      }, 3000);
+    }
+  }
+
+  // ── 선호도 저장 ────────────────────────────────────────
+  async function savePreferences() {
+    const preferences = {
+      cuisine: document.getElementById('pref-cuisine').value,
+      servings: document.getElementById('pref-servings').value,
+    };
+    const res = await authFetch('/api/user/profile', { method: 'PUT', body: JSON.stringify({ preferences }) });
+    const msgEl = document.getElementById('pref-saved-msg');
+    if (res && res.ok) {
+      msgEl.textContent = '저장됐어요.';
+      msgEl.style.color = '';
+      showMsg('pref-saved-msg');
+    } else {
+      msgEl.textContent = '저장에 실패했어요. 다시 시도해주세요.';
+      msgEl.style.color = '#c0392b';
+      msgEl.style.display = 'block';
+      setTimeout(() => { msgEl.style.display = 'none'; }, 3000);
+    }
+  }
+
+  function showMsg(id) {
+    const el = document.getElementById(id);
+    el.style.display = 'block';
+    setTimeout(() => { el.style.display = 'none'; }, 2000);
+  }
+
+  // ── 레시피 탭/렌더 ────────────────────────────────────
+  function switchTab(tab) {
+    _currentTab = tab;
+    document.getElementById('tab-all').classList.toggle('active', tab === 'all');
+    document.getElementById('tab-fav').classList.toggle('active', tab === 'fav');
+    renderRecipes();
+  }
+
+  function renderRecipes() {
+    const favs = _recipes.filter(r => r.is_favorite);
+    document.getElementById('count-all').textContent = _recipes.length ? `(${_recipes.length})` : '';
+    document.getElementById('count-fav').textContent = favs.length ? `(${favs.length})` : '';
+
+    const list = _currentTab === 'all' ? _recipes : favs;
+    const el = document.getElementById('recipe-list');
+
+    if (list.length === 0) {
+      const emptyDiv = document.createElement('div');
+      emptyDiv.className = 'empty-msg';
+      emptyDiv.textContent = _currentTab === 'all' ? '저장된 레시피가 없어요.' : '즐겨찾기한 레시피가 없어요.';
+      el.innerHTML = '';
+      el.appendChild(emptyDiv);
+      return;
+    }
+
+    el.innerHTML = '';
+    list.forEach(entry => el.appendChild(buildRecipeCard(entry)));
+  }
+
+  function buildTextEl(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    el.textContent = text != null ? String(text) : '';
+    return el;
+  }
+
+  function buildListEl(items, listClass) {
+    const ul = document.createElement('ul');
+    if (listClass) ul.className = listClass;
+    (items || []).forEach(item => {
+      const li = document.createElement('li');
+      li.textContent = item;
+      ul.appendChild(li);
+    });
+    return ul;
+  }
+
+  function buildRecipeCard(entry) {
+    const r = entry.recipe;
+    const savedDate = new Date(entry.saved_at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const card = document.createElement('div');
+    card.className = 'saved-card';
+    card.dataset.id = entry.id;
+
+    // --- 카드 헤더 ---
+    const cardHeader = document.createElement('div');
+    cardHeader.className = 'saved-card-header';
+
+    const cardInfo = document.createElement('div');
+    cardInfo.className = 'saved-card-info';
+
+    cardInfo.appendChild(buildTextEl('div', 'saved-card-name', r.name));
+
+    const metaDiv = document.createElement('div');
+    metaDiv.className = 'saved-card-meta';
+    metaDiv.textContent = savedDate + ' · ' + (r.description || '');
+    cardInfo.appendChild(metaDiv);
+
+    const badgesDiv = document.createElement('div');
+    badgesDiv.className = 'saved-card-badges';
+    if (entry.options && entry.options.cuisine && entry.options.cuisine !== '상관없음') {
+      badgesDiv.appendChild(buildTextEl('span', 'badge', entry.options.cuisine));
+    }
+    badgesDiv.appendChild(buildTextEl('span', 'badge', '⏱ ' + (r.cook_time || '')));
+    badgesDiv.appendChild(buildTextEl('span', 'badge', '👤 ' + (r.servings || '')));
+    cardInfo.appendChild(badgesDiv);
+
+    const actionsDiv = document.createElement('div');
+    actionsDiv.className = 'saved-card-actions';
+
+    const favBtn = document.createElement('button');
+    favBtn.className = 'icon-btn fav-btn' + (entry.is_favorite ? ' fav-active' : '');
+    favBtn.title = '즐겨찾기';
+    favBtn.textContent = entry.is_favorite ? '⭐' : '☆';
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'icon-btn del-btn';
+    delBtn.title = '삭제';
+    delBtn.textContent = '🗑';
+
+    actionsDiv.appendChild(favBtn);
+    actionsDiv.appendChild(delBtn);
+
+    cardHeader.appendChild(cardInfo);
+    cardHeader.appendChild(actionsDiv);
+
+    // --- 카드 상세 ---
+    const cardDetail = document.createElement('div');
+    cardDetail.className = 'saved-card-detail';
+
+    const ingSection = document.createElement('div');
+    ingSection.className = 'detail-section';
+    ingSection.appendChild(buildTextEl('h4', null, '재료'));
+    ingSection.appendChild(buildListEl(r.ingredients));
+    cardDetail.appendChild(ingSection);
+
+    const stepsSection = document.createElement('div');
+    stepsSection.className = 'detail-section';
+    stepsSection.appendChild(buildTextEl('h4', null, '조리 순서'));
+    stepsSection.appendChild(buildListEl(r.steps, 'steps-list'));
+    cardDetail.appendChild(stepsSection);
+
+    if (r.tips) {
+      const tipsSection = document.createElement('div');
+      tipsSection.className = 'detail-section';
+      tipsSection.appendChild(buildTextEl('h4', null, '팁'));
+      const tipsBox = document.createElement('div');
+      tipsBox.className = 'tips-box';
+      tipsBox.textContent = r.tips;
+      tipsSection.appendChild(tipsBox);
+      cardDetail.appendChild(tipsSection);
+    }
+
+    const srcSection = document.createElement('div');
+    srcSection.className = 'detail-section';
+    srcSection.appendChild(buildTextEl('h4', null, '분석 재료'));
+    const srcTags = document.createElement('div');
+    (entry.source_ingredients || []).forEach(i => {
+      srcTags.appendChild(buildTextEl('span', 'source-tag', i));
+    });
+    srcSection.appendChild(srcTags);
+    cardDetail.appendChild(srcSection);
+
+    const memoArea = document.createElement('div');
+    memoArea.className = 'memo-area';
+    const memoLabel = document.createElement('label');
+    memoLabel.textContent = '메모';
+    const memoTextarea = document.createElement('textarea');
+    memoTextarea.className = 'memo-textarea';
+    memoTextarea.placeholder = '개인 메모를 남겨보세요...';
+    memoTextarea.value = entry.memo || '';
+    const memoBr = document.createElement('br');
+    const saveMemoBtn = document.createElement('button');
+    saveMemoBtn.className = 'save-memo-btn';
+    saveMemoBtn.textContent = '메모 저장';
+    const memoSavedMsg = document.createElement('span');
+    memoSavedMsg.className = 'memo-saved-msg';
+    memoSavedMsg.textContent = '저장됐어요';
+    memoArea.appendChild(memoLabel);
+    memoArea.appendChild(memoTextarea);
+    memoArea.appendChild(memoBr);
+    memoArea.appendChild(saveMemoBtn);
+    memoArea.appendChild(memoSavedMsg);
+    cardDetail.appendChild(memoArea);
+
+    card.appendChild(cardHeader);
+    card.appendChild(cardDetail);
+
+    // --- 이벤트 ---
+    cardHeader.addEventListener('click', e => {
+      if (e.target.closest('.saved-card-actions')) return;
+      card.classList.toggle('open');
+    });
+
+    favBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      toggleFavorite(entry);
+    });
+
+    delBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (confirm('"' + r.name + '" 레시피를 삭제할까요?')) deleteRecipe(entry.id);
+    });
+
+    saveMemoBtn.addEventListener('click', () => {
+      saveMemo(entry.id, memoTextarea.value, memoSavedMsg);
+    });
+
+    return card;
+  }
+
+  async function toggleFavorite(entry) {
+    const newVal = !entry.is_favorite;
+    const res = await authFetch(`/api/user/recipes/${entry.id}`, {
+      method: 'PATCH', body: JSON.stringify({ is_favorite: newVal }),
+    });
+    if (res && res.ok) {
+      entry.is_favorite = newVal;
+      renderRecipes();
+    }
+  }
+
+  async function deleteRecipe(id) {
+    const res = await authFetch(`/api/user/recipes/${id}`, { method: 'DELETE' });
+    if (res && res.ok) {
+      _recipes = _recipes.filter(r => r.id !== id);
+      renderRecipes();
+    }
+  }
+
+  async function saveMemo(id, memo, msgEl) {
+    const res = await authFetch(`/api/user/recipes/${id}`, {
+      method: 'PATCH', body: JSON.stringify({ memo }),
+    });
+    if (res && res.ok) {
+      const entry = _recipes.find(r => r.id === id);
+      if (entry) entry.memo = memo;
+      msgEl.style.display = 'inline';
+      setTimeout(() => { msgEl.style.display = 'none'; }, 2000);
+    }
+  }
+
+  // ── 재료 히스토리 ─────────────────────────────────────
+  function renderHistory(history) {
+    const el = document.getElementById('history-list');
+    if (history.length === 0) {
+      el.innerHTML = '';
+      const emptyDiv = document.createElement('div');
+      emptyDiv.className = 'empty-msg';
+      emptyDiv.textContent = '분석한 재료 기록이 없어요.';
+      el.appendChild(emptyDiv);
+      return;
+    }
+
+    el.innerHTML = '';
+    history.forEach(h => {
+      const date = new Date(h.analyzed_at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const item = document.createElement('div');
+      item.className = 'history-item';
+
+      const infoDiv = document.createElement('div');
+      infoDiv.className = 'history-item-info';
+
+      const dateDiv = document.createElement('div');
+      dateDiv.className = 'history-date';
+      dateDiv.textContent = date;
+      infoDiv.appendChild(dateDiv);
+
+      const tagsDiv = document.createElement('div');
+      tagsDiv.className = 'history-tags';
+      (h.ingredients || []).forEach(ing => {
+        const span = document.createElement('span');
+        span.className = 'history-tag';
+        span.textContent = ing;
+        tagsDiv.appendChild(span);
+      });
+      infoDiv.appendChild(tagsDiv);
+
+      const useBtn = document.createElement('button');
+      useBtn.className = 'use-history-btn';
+      useBtn.textContent = '이 재료로 추천';
+      useBtn.addEventListener('click', () => {
+        sessionStorage.setItem('ingredients', JSON.stringify(h.ingredients));
+        window.location.href = '/step2';
+      });
+
+      item.appendChild(infoDiv);
+      item.appendChild(useBtn);
+      el.appendChild(item);
+    });
+
+    const clearBtn = document.createElement('button');
+    clearBtn.className = 'clear-history-btn';
+    clearBtn.textContent = '히스토리 전체 삭제';
+    clearBtn.addEventListener('click', async () => {
+      if (!confirm('재료 히스토리를 모두 삭제할까요?')) return;
+      const res = await authFetch('/api/user/history', { method: 'DELETE' });
+      if (res && res.ok) renderHistory([]);
+    });
+    el.appendChild(clearBtn);
+  }
+</script>
+</body>
+</html>
